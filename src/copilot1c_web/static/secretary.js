@@ -296,7 +296,21 @@ function initSecretary() {
 
 initSecretary();
 
-// ---------- очередь WorkItem ----------
+
+async function loadQueue(mode = "plan") {
+  const box = $("sec-queue");
+  if (!box) return;
+  box.innerHTML = `<li class="hint">Загрузка…</li>`;
+  try {
+    const r = await fetch(`/api/work-items/queue?mode=${mode}&limit=${mode === "focus" ? 2 : 8}`, { cache: "no-store" });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+    box.replaceChildren();
+    if (!data.items || !data.items.length) {
+      box.append(el("li", { class: "hint" }, "Очередь пуста"));
+      return;
+    }
+// ---------- очередь WorkItem с карточкой ----------
 
 async function loadQueue(mode = "plan") {
   const box = $("sec-queue");
@@ -312,18 +326,47 @@ async function loadQueue(mode = "plan") {
       return;
     }
     for (const it of data.items) {
-      const li = el("li", { class: "sec-queue-item" });
+      const li = el("li", { class: "sec-queue-item", style: "cursor:pointer" });
       li.append(el("div", { class: "sec-queue-title" }, `#${it.id} ${it.title}`));
       li.append(el("div", { class: "sec-queue-meta" },
         `${it.status} · ${it.priority} · score ${it.score}`));
-      if (it.reasons && it.reasons.length) {
-        li.append(el("div", { class: "hint" }, it.reasons.join("; ")));
-      }
+      li.addEventListener("click", () => openWorkItem(it.id));
       box.append(li);
     }
   } catch (e) {
     box.innerHTML = `<li class="hint">Не удалось загрузить: ${e.message}</li>`;
   }
+}
+
+async function openWorkItem(id) {
+  try {
+    const r = await fetch(`/api/work-items/${id}`, { cache: "no-store" });
+    const item = await r.json();
+    if (!r.ok) throw new Error(item.detail || `HTTP ${r.status}`);
+    showWorkItemModal(item);
+  } catch (e) {
+    alert(`Не удалось открыть WorkItem #${id}: ${e.message}`);
+  }
+}
+
+function showWorkItemModal(item) {
+  let modal = $("wi-modal");
+  if (!modal) {
+    modal = el("div", { id: "wi-modal", class: "modal", style: "position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:1000" });
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
+    document.body.append(modal);
+  }
+  const card = el("div", { class: "card", style: "max-width:560px;width:90%;max-height:80vh;overflow:auto;background:#fff;padding:1.2rem" });
+  card.append(el("h2", {}, `#${item.id} ${item.title || ""}`));
+  card.append(el("p", {}, `Статус: ${item.status} · Приоритет: ${item.priority}`));
+  if (item.source_type) card.append(el("p", {}, `Источник: ${item.source_type}${item.source_id ? " #" + item.source_id : ""}`));
+  if (item.description) card.append(el("p", {}, item.description));
+  if (item.notes) card.append(el("p", { class: "hint" }, "Заметки: " + item.notes));
+  if (item.result) card.append(el("p", {}, "Результат: " + item.result));
+  const close = el("button", { class: "btn small", style: "margin-top:1rem" }, "Закрыть");
+  close.addEventListener("click", () => modal.remove());
+  card.append(close);
+  modal.replaceChildren(card);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
