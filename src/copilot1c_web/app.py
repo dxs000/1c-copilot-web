@@ -492,12 +492,12 @@ def secretary_book(book_id: int, person: str = "") -> dict:
 
 @app.get("/api/work-items/queue")
 def work_items_queue(mode: str = "plan", limit: int = 10) -> dict:
+    return _core_call("GET", "/work-items/queue", params={"mode": mode, "limit": limit})
+
 
 @app.get("/api/work-items/{item_id}")
 def work_item_detail(item_id: int) -> dict:
     return _core_call("GET", f"/work-items/{item_id}")
-
-    return _core_call("GET", "/work-items/queue", params={"mode": mode, "limit": limit})
 
 
 @app.get("/secretary/books")
