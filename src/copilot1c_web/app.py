@@ -490,6 +490,11 @@ def secretary_book(book_id: int, person: str = "") -> dict:
     return _core_call("GET", f"/secretary/books/{book_id}", params={"person": person})
 
 
+@app.get("/api/work-items/queue")
+def work_items_queue(mode: str = "plan", limit: int = 10) -> dict:
+    return _core_call("GET", "/work-items/queue", params={"mode": mode, "limit": limit})
+
+
 @app.get("/secretary/books")
 def books_page() -> FileResponse:
     return FileResponse(STATIC / "books.html")

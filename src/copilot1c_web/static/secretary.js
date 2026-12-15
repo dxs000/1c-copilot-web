@@ -295,3 +295,39 @@ function initSecretary() {
 }
 
 initSecretary();
+
+// ---------- очередь WorkItem ----------
+
+async function loadQueue(mode = "plan") {
+  const box = $("sec-queue");
+  if (!box) return;
+  box.innerHTML = `<li class="hint">Загрузка…</li>`;
+  try {
+    const r = await fetch(`/api/work-items/queue?mode=${mode}&limit=${mode === "focus" ? 2 : 8}`, { cache: "no-store" });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+    box.replaceChildren();
+    if (!data.items || !data.items.length) {
+      box.append(el("li", { class: "hint" }, "Очередь пуста"));
+      return;
+    }
+    for (const it of data.items) {
+      const li = el("li", { class: "sec-queue-item" });
+      li.append(el("div", { class: "sec-queue-title" }, `#${it.id} ${it.title}`));
+      li.append(el("div", { class: "sec-queue-meta" },
+        `${it.status} · ${it.priority} · score ${it.score}`));
+      if (it.reasons && it.reasons.length) {
+        li.append(el("div", { class: "hint" }, it.reasons.join("; ")));
+      }
+      box.append(li);
+    }
+  } catch (e) {
+    box.innerHTML = `<li class="hint">Не удалось загрузить: ${e.message}</li>`;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  $("queue-focus")?.addEventListener("click", () => loadQueue("focus"));
+  $("queue-plan")?.addEventListener("click", () => loadQueue("plan"));
+  loadQueue("plan");
+});

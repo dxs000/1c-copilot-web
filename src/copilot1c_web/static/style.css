@@ -541,3 +541,9 @@ body.drawer-open { overflow: hidden; }
 .sec-sky { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--muted); padding: 0 6px; }
 .sec-sky-mark { color: var(--accent); flex: none; }
 .sec-sky .sec-text { white-space: normal; }
+
+.sec-queue { list-style: none; padding: 0; margin: 0; }
+.sec-queue-item { padding: 0.5rem 0; border-bottom: 1px solid #eee; }
+.sec-queue-item:last-child { border-bottom: none; }
+.sec-queue-title { font-weight: 500; }
+.sec-queue-meta { font-size: 0.85rem; color: #555; margin-top: 0.2rem; }
