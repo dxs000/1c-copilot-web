@@ -296,8 +296,14 @@ function initSecretary() {
 
 initSecretary();
 
+// ---------- очередь WorkItem с редактируемой карточкой ----------
 
-// ---------- очередь WorkItem с карточкой ----------
+const STATUSES = [
+  { value: "ready", label: "Готово к работе" },
+  { value: "in_progress", label: "В работе" },
+  { value: "done", label: "Выполнено" },
+  { value: "blocked", label: "Заблокировано" },
+];
 
 async function loadQueue(mode = "plan") {
   const box = $("sec-queue");
@@ -339,20 +345,96 @@ async function openWorkItem(id) {
 function showWorkItemModal(item) {
   let modal = $("wi-modal");
   if (!modal) {
-    modal = el("div", { id: "wi-modal", class: "modal", style: "position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:1000" });
+    modal = el("div", { id: "wi-modal", class: "modal", style: "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000" });
     modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
     document.body.append(modal);
   }
-  const card = el("div", { class: "card", style: "max-width:560px;width:90%;max-height:80vh;overflow:auto;background:#fff;padding:1.2rem" });
-  card.append(el("h2", {}, `#${item.id} ${item.title || ""}`));
-  card.append(el("p", {}, `Статус: ${item.status} · Приоритет: ${item.priority}`));
-  if (item.source_type) card.append(el("p", {}, `Источник: ${item.source_type}${item.source_id ? " #" + item.source_id : ""}`));
-  if (item.description) card.append(el("p", {}, item.description));
-  if (item.notes) card.append(el("p", { class: "hint" }, "Заметки: " + item.notes));
-  if (item.result) card.append(el("p", {}, "Результат: " + item.result));
-  const close = el("button", { class: "btn small", style: "margin-top:1rem" }, "Закрыть");
-  close.addEventListener("click", () => modal.remove());
-  card.append(close);
+
+  const card = el("div", { class: "card", style: "max-width:640px;width:92%;max-height:86vh;overflow:auto;background:#fff;padding:1.4rem 1.6rem;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.18)" });
+
+  card.append(el("h2", { style: "margin:0 0 1rem;font-size:1.35rem" }, `#${item.id} ${item.title || ""}`));
+
+  // Статус
+  const statusRow = el("div", { style: "display:flex;align-items:center;gap:.6rem;margin-bottom:.8rem" });
+  statusRow.append(el("label", { style: "min-width:90px;font-weight:500" }, "Статус:"));
+  const statusSel = el("select", { style: "flex:1;padding:.35rem .5rem;border:1px solid #ccc;border-radius:4px" });
+  for (const s of STATUSES) {
+    const opt = el("option", { value: s.value }, s.label);
+    if (s.value === item.status) opt.selected = true;
+    statusSel.append(opt);
+  }
+  statusRow.append(statusSel);
+  card.append(statusRow);
+
+  // Приоритет (только показ пока)
+  card.append(el("p", { style: "margin:.2rem 0 .8rem;color:#555" }, `Приоритет: ${item.priority || "medium"}`));
+
+  if (item.source_type) {
+    card.append(el("p", { style: "margin:.2rem 0 .8rem;color:#555" }, `Источник: ${item.source_type}${item.source_id ? " #" + item.source_id : ""}`));
+  }
+
+  // Описание (редактируемое)
+  card.append(el("label", { style: "display:block;font-weight:500;margin:.6rem 0 .25rem" }, "Описание / инструкция"));
+  const desc = el("textarea", { rows: "4", style: "width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit;resize:vertical" }, item.description || "");
+  card.append(desc);
+
+  // Заметки / действия
+  card.append(el("label", { style: "display:block;font-weight:500;margin:.8rem 0 .25rem" }, "Заметки / что сделано"));
+  const notes = el("textarea", { rows: "3", style: "width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit;resize:vertical" }, item.notes || "");
+  card.append(notes);
+
+  // Результат
+  card.append(el("label", { style: "display:block;font-weight:500;margin:.8rem 0 .25rem" }, "Результат"));
+  const result = el("textarea", { rows: "3", style: "width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit;resize:vertical" }, item.result || "");
+  card.append(result);
+
+  const buttons = el("div", { style: "display:flex;gap:.6rem;margin-top:1.2rem;justify-content:flex-end" });
+  const saveBtn = el("button", { class: "btn primary", type: "button" }, "Сохранить");
+  const closeBtn = el("button", { class: "btn", type: "button" }, "Закрыть");
+  buttons.append(saveBtn, closeBtn);
+  card.append(buttons);
+
+  const statusMsg = el("p", { class: "hint", style: "margin:.6rem 0 0;min-height:1.2em" });
+  card.append(statusMsg);
+
+  closeBtn.addEventListener("click", () => modal.remove());
+
+  saveBtn.addEventListener("click", async () => {
+    saveBtn.disabled = true;
+    statusMsg.textContent = "Сохраняю…";
+    try {
+      const payload = {
+        status: statusSel.value,
+        description: desc.value,
+        notes: notes.value,
+        result: result.value,
+      };
+      const r = await fetch(`/api/work-items/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      let data = {};
+      try { data = await r.json(); } catch (e) { /* not json */ }
+      if (!r.ok) {
+        let msg = data.detail;
+        if (Array.isArray(msg)) msg = msg.map(x => x.msg || JSON.stringify(x)).join("; ");
+        else if (typeof msg === "object") msg = JSON.stringify(msg);
+        throw new Error(msg || `HTTP ${r.status}`);
+      }
+      statusMsg.textContent = "Сохранено";
+      statusMsg.style.color = "#0B6B63";
+      // обновить очередь
+      loadQueue();
+      setTimeout(() => modal.remove(), 600);
+    } catch (e) {
+      statusMsg.textContent = `Ошибка: ${e.message}`;
+      statusMsg.style.color = "#c00";
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
   modal.replaceChildren(card);
 }
 

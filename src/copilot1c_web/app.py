@@ -499,6 +499,12 @@ def work_items_queue(mode: str = "plan", limit: int = 10) -> dict:
 def work_item_detail(item_id: int) -> dict:
     return _core_call("GET", f"/work-items/{item_id}")
 
+@app.patch("/api/work-items/{item_id}")
+def work_item_patch(item_id: int, body: Annotated[dict, Body()]) -> dict:
+    return _core_call("PATCH", f"/work-items/{item_id}", json=body)
+
+
+
 
 @app.get("/secretary/books")
 def books_page() -> FileResponse:
