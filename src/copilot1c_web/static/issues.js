@@ -979,6 +979,7 @@ async function expertPackage() {
 // ---------- запуск ----------
 
 async function initIssues() {
+  initToWorkItem();
   if (!$("issue-panel")) return;
   try {
     await loadMeta();
@@ -1046,29 +1047,91 @@ initIssues();
 function initToWorkItem() {
   const btn = $("ip-to-workitem");
   if (!btn) return;
-  btn.addEventListener("click", async () => {
-    const issue = ISS.issue;
-    if (!issue || !issue.id) {
-      notice("Сначала сохраните обращение", "warn");
-      return;
-    }
-    if (!confirm(`Создать WorkItem по обращению ${issue.number || "#" + issue.id}?`)) return;
-    btn.disabled = true;
-    notice("Создаю WorkItem…");
+  btn.addEventListener("click", () => openWorkItemDraft());
+}
+
+function openWorkItemDraft() {
+  const issue = ISS.issue;
+  if (!issue || !issue.id) {
+    notice("Сначала сохраните обращение", "warn");
+    return;
+  }
+
+  // предзаполнение из обращения
+  const title = issue.title ? `[ОБР-${String(issue.id).padStart(4, "0")}] ${issue.title}` : `Обращение #${issue.id}`;
+  const description = issue.description || issue.text || "";
+  const priority = issue.priority || "medium";
+
+  const modal = el("div", { style: "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:center;justify-content:center;padding:1rem" });
+  const card = el("div", { style: "background:#fff;border-radius:10px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:1.2rem 1.4rem;box-shadow:0 8px 30px rgba(0,0,0,.2)" });
+
+  card.append(el("h2", { style: "margin:0 0 1rem;font-size:1.15rem" }, "Новый WorkItem"));
+
+  // Заголовок
+  card.append(el("label", { style: "display:block;font-weight:500;margin:.4rem 0 .2rem" }, "Заголовок"));
+  const titleInp = el("input", { type: "text", value: title, style: "width:100%;padding:.45rem .5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit" });
+  card.append(titleInp);
+
+  // Приоритет
+  const prioRow = el("div", { style: "display:flex;gap:.5rem;align-items:center;margin:.6rem 0" });
+  prioRow.append(el("span", { style: "min-width:7.5rem;color:#555" }, "Приоритет:"));
+  const prioSel = el("select", { style: "flex:1;padding:.35rem .5rem;border:1px solid #ccc;border-radius:4px" });
+  const PRIORITIES = [
+    { value: "low", label: "Низкий" },
+    { value: "medium", label: "Средний" },
+    { value: "high", label: "Высокий" },
+    { value: "critical", label: "Критический" },
+  ];
+  for (const p of PRIORITIES) {
+    const opt = el("option", { value: p.value }, p.label);
+    if (p.value === priority) opt.selected = true;
+    prioSel.append(opt);
+  }
+  prioRow.append(prioSel);
+  card.append(prioRow);
+
+  // Описание
+  card.append(el("label", { style: "display:block;font-weight:500;margin:.6rem 0 .2rem" }, "Описание"));
+  const desc = el("textarea", { rows: "5", style: "width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit;resize:vertical" }, description);
+  card.append(desc);
+
+  const statusMsg = el("div", { style: "min-height:1.2rem;margin-top:.6rem;font-size:.9rem" });
+  card.append(statusMsg);
+
+  const buttons = el("div", { style: "display:flex;gap:.6rem;margin-top:1rem;justify-content:flex-end" });
+  const saveBtn = el("button", { class: "btn primary", type: "button" }, "Создать WorkItem");
+  const closeBtn = el("button", { class: "btn", type: "button" }, "Отмена");
+  buttons.append(saveBtn, closeBtn);
+  card.append(buttons);
+
+  closeBtn.addEventListener("click", () => modal.remove());
+  modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
+
+  saveBtn.addEventListener("click", async () => {
+    saveBtn.disabled = true;
+    statusMsg.textContent = "Создаю…";
+    statusMsg.style.color = "#555";
     try {
-      const data = await api(`/api/issues/${issue.id}/to-work-item`, json("POST", {}));
-      notice(`WorkItem #${data.id} создан: ${data.title}`, "ok");
-      // можно предложить открыть секретаря
-      setTimeout(() => {
-        if (confirm("WorkItem создан и попадёт в очередь секретаря. Открыть секретаря?")) {
-          location.href = "/secretary";
-        }
-      }, 400);
+      const payload = {
+        title: titleInp.value.trim() || title,
+        description: desc.value,
+        priority: prioSel.value,
+      };
+      const data = await api(`/api/issues/${issue.id}/to-work-item`, json("POST", payload));
+      statusMsg.textContent = `Создан WorkItem #${data.id} — попадёт в очередь секретаря`;
+      statusMsg.style.color = "#0B6B63";
+      setTimeout(() => modal.remove(), 700);
     } catch (e) {
-      notice(`Не удалось создать WorkItem: ${e.message}`, "bad");
+      statusMsg.textContent = `Ошибка: ${e.message}`;
+      statusMsg.style.color = "#c00";
     } finally {
-      btn.disabled = false;
+      saveBtn.disabled = false;
     }
   });
+
+  modal.append(card);
+  document.body.append(modal);
+  titleInp.focus();
+  titleInp.select();
 }
 

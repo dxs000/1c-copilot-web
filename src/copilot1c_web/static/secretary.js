@@ -554,6 +554,11 @@ function showWorkItemModal(item) {
       statusMsg.style.color = "#0B6B63";
       // обновить очередь
       loadQueue();
+
+// открыть карточку WorkItem по хешу #wi-ID
+const m = location.hash.match(/^#wi-(\d+)$/);
+if (m) setTimeout(() => openWorkItem(Number(m[1])), 400);
+
       setTimeout(() => modal.remove(), 600);
     } catch (e) {
       statusMsg.textContent = `Ошибка: ${e.message}`;
