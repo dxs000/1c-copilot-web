@@ -1041,3 +1041,34 @@ async function initIssues() {
 }
 
 initIssues();
+
+// ---------- обращение → WorkItem ----------
+function initToWorkItem() {
+  const btn = $("ip-to-workitem");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    const issue = ISS.issue;
+    if (!issue || !issue.id) {
+      notice("Сначала сохраните обращение", "warn");
+      return;
+    }
+    if (!confirm(`Создать WorkItem по обращению ${issue.number || "#" + issue.id}?`)) return;
+    btn.disabled = true;
+    notice("Создаю WorkItem…");
+    try {
+      const data = await api(`/api/issues/${issue.id}/to-work-item`, json("POST", {}));
+      notice(`WorkItem #${data.id} создан: ${data.title}`, "ok");
+      // можно предложить открыть секретаря
+      setTimeout(() => {
+        if (confirm("WorkItem создан и попадёт в очередь секретаря. Открыть секретаря?")) {
+          location.href = "/secretary";
+        }
+      }, 400);
+    } catch (e) {
+      notice(`Не удалось создать WorkItem: ${e.message}`, "bad");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+

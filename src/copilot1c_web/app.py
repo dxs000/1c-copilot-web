@@ -353,6 +353,12 @@ def issues_get(issue_id: int) -> dict:
 def issues_patch(issue_id: int, body: Annotated[dict, Body()]) -> dict:
     return _core_call("PATCH", f"/issues/{issue_id}", json=body)
 
+@app.post("/api/issues/{issue_id}/to-work-item")
+def issue_to_work_item(issue_id: int, body: Annotated[dict, Body()] = None) -> dict:
+    return _core_call("POST", f"/issues/{issue_id}/to-work-item", json=body or {})
+
+
+
 
 @app.post("/api/issues/{issue_id}/comments")
 def issues_comment(issue_id: int, body: Annotated[dict, Body()]) -> dict:
@@ -502,12 +508,6 @@ def work_item_detail(item_id: int) -> dict:
 @app.patch("/api/work-items/{item_id}")
 def work_item_patch(item_id: int, body: Annotated[dict, Body()]) -> dict:
     return _core_call("PATCH", f"/work-items/{item_id}", json=body)
-
-@app.get("/api/work-items/{item_id}/events")
-def work_item_events(item_id: int, limit: int = 50) -> list:
-    return _core_call("GET", f"/work-items/{item_id}/events?limit={limit}")
-
-
 
 @app.post("/api/secretary/start-work")
 def secretary_start_work(body: Annotated[dict, Body()]) -> dict:
