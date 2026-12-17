@@ -233,16 +233,27 @@ function fmtMin(m) {
 async function deliver(n) {
   if (SEC.shown.has(n.id)) return;
   SEC.shown.add(n.id);
-  if (n.kind === "astro") {  // небо — тихо: без звука и уведомления браузера, строкой в ленте
+  if (n.kind === "astro") {
     addMessage("sky", n.text);
-    try { await post(`/api/secretary/notices/${n.id}/read`, { person: SEC.person }); } catch (e) { /* покажется снова */ }
+    try { await post(`/api/secretary/notices/${n.id}/read`, { person: SEC.person }); } catch (e) {}
     return;
   }
   addMessage("notice", n.text, { meta: "Таймер" });
   beep();
   notifyBrowser(n.text);
   if (document.hidden) document.title = "⏰ Сессия закончилась — Секретарь";
-  try { await post(`/api/secretary/notices/${n.id}/read`, { person: SEC.person }); } catch (e) { /* покажется снова */ }
+  try { await post(`/api/secretary/notices/${n.id}/read`, { person: SEC.person }); } catch (e) {}
+
+  // если сессия была привязана к WorkItem — предложить открыть карточку для результата
+  const st = SEC.state;
+  const wi = st?.session?.work_item_id || n.work_item_id;
+  if (wi && n.text && /закончил/i.test(n.text)) {
+    setTimeout(() => {
+      if (confirm(`Сессия по WorkItem #${wi} завершена. Открыть карточку, чтобы записать результат?`)) {
+        openWorkItem(wi);
+      }
+    }, 600);
+  }
 }
 
 async function poll() {
@@ -406,11 +417,38 @@ function showWorkItemModal(item) {
   const result = el("textarea", { rows: "3", style: "width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit;resize:vertical" }, item.result || "");
   card.append(result);
 
-  const buttons = el("div", { style: "display:flex;gap:.6rem;margin-top:1.2rem;justify-content:flex-end" });
+  const buttons = el("div", { style: "display:flex;gap:.6rem;margin-top:1.2rem;justify-content:flex-end;flex-wrap:wrap" });
+  const startBtn = el("button", { class: "btn", type: "button", style: "background:#0B6B63;color:#fff" }, "Начать 20 мин");
   const saveBtn = el("button", { class: "btn primary", type: "button" }, "Сохранить");
   const closeBtn = el("button", { class: "btn", type: "button" }, "Закрыть");
-  buttons.append(saveBtn, closeBtn);
+  buttons.append(startBtn, saveBtn, closeBtn);
   card.append(buttons);
+
+  startBtn.addEventListener("click", async () => {
+    startBtn.disabled = true;
+    statusMsg.textContent = "Запускаю сессию…";
+    try {
+      const r = await fetch("/api/secretary/start-work", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ person: SEC.person, minutes: 20, work_item_id: item.id }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+      statusMsg.textContent = data.reply || "Сессия запущена";
+      statusMsg.style.color = "#0B6B63";
+      // обновить статус на in_progress локально
+      statusSel.value = "in_progress";
+      setTimeout(() => modal.remove(), 800);
+      // обновить состояние секретаря
+      poll();
+    } catch (e) {
+      statusMsg.textContent = `Ошибка запуска: ${e.message}`;
+      statusMsg.style.color = "#c00";
+    } finally {
+      startBtn.disabled = false;
+    }
+  });
 
   const statusMsg = el("p", { class: "hint", style: "margin:.6rem 0 0;min-height:1.2em" });
   card.append(statusMsg);
