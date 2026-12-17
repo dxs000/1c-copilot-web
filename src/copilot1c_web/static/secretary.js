@@ -377,8 +377,38 @@ function showWorkItemModal(item) {
   statusRow.append(statusSel);
   card.append(statusRow);
 
-  // Приоритет (только показ пока)
-  card.append(el("p", { style: "margin:.2rem 0 .8rem;color:#555" }, `Приоритет: ${item.priority || "medium"}`));
+  // Приоритет
+  const prioRow = el("div", { style: "display:flex;gap:.5rem;align-items:center;margin:.6rem 0" });
+  prioRow.append(el("span", { style: "min-width:7.5rem;color:#555" }, "Приоритет:"));
+  const prioSel = el("select", { style: "flex:1;padding:.35rem .5rem;border:1px solid #ccc;border-radius:4px" });
+  const PRIORITIES = [
+    { value: "low", label: "Низкий" },
+    { value: "medium", label: "Средний" },
+    { value: "high", label: "Высокий" },
+    { value: "critical", label: "Критический" },
+  ];
+  for (const p of PRIORITIES) {
+    const opt = el("option", { value: p.value }, p.label);
+    if (p.value === (item.priority || "medium")) opt.selected = true;
+    prioSel.append(opt);
+  }
+  prioRow.append(prioSel);
+  card.append(prioRow);
+
+  // Зависимости
+  const depsRow = el("div", { style: "margin:.6rem 0" });
+  depsRow.append(el("label", { style: "display:block;font-weight:500;margin-bottom:.25rem" }, "Зависимости (ID через запятую)"));
+  const depsInput = el("input", {
+    type: "text",
+    placeholder: "например: 12, 45, 78",
+    style: "width:100%;padding:.45rem .5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit",
+    value: (item.depends_on || []).join(", "),
+  });
+  depsRow.append(depsInput);
+  const depsHint = el("div", { style: "font-size:.85rem;color:#666;margin-top:.25rem" }, 
+    item.depends_on?.length ? `Сейчас зависит от: ${item.depends_on.join(", ")}` : "Нет зависимостей");
+  depsRow.append(depsHint);
+  card.append(depsRow);
 
   if (item.source_type) {
     card.append(el("p", { style: "margin:.2rem 0 .8rem;color:#555" }, `Источник: ${item.source_type}${item.source_id ? " #" + item.source_id : ""}`));
@@ -459,11 +489,18 @@ function showWorkItemModal(item) {
     saveBtn.disabled = true;
     statusMsg.textContent = "Сохраняю…";
     try {
+      const depsRaw = depsInput.value.trim();
+      const depends_on = depsRaw
+        ? depsRaw.split(/[,\s]+/).map(x => parseInt(x, 10)).filter(n => !isNaN(n) && n > 0)
+        : [];
+
       const payload = {
         status: statusSel.value,
+        priority: prioSel.value,
         description: desc.value,
         notes: notes.value,
         result: result.value,
+        depends_on,
       };
       const r = await fetch(`/api/work-items/${item.id}`, {
         method: "PATCH",
