@@ -503,6 +503,12 @@ def work_item_detail(item_id: int) -> dict:
 def work_item_patch(item_id: int, body: Annotated[dict, Body()]) -> dict:
     return _core_call("PATCH", f"/work-items/{item_id}", json=body)
 
+@app.get("/api/work-items/{item_id}/events")
+def work_item_events(item_id: int, limit: int = 50) -> list:
+    return _core_call("GET", f"/work-items/{item_id}/events?limit={limit}")
+
+
+
 @app.post("/api/secretary/start-work")
 def secretary_start_work(body: Annotated[dict, Body()]) -> dict:
     return _core_call("POST", "/secretary/start-work", json=body)

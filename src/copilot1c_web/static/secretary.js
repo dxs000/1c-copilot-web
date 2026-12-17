@@ -395,58 +395,20 @@ function showWorkItemModal(item) {
   prioRow.append(prioSel);
   card.append(prioRow);
 
-  // Зависимости — список с названиями
-  const depsBlock = el("div", { style: "margin:.8rem 0" });
-  depsBlock.append(el("label", { style: "display:block;font-weight:500;margin-bottom:.35rem" }, "Зависимости"));
-
-  const depsList = el("div", { style: "border:1px solid #e0e0e0;border-radius:6px;overflow:hidden" });
-  const depends = item.depends || [];
-
-  if (depends.length === 0) {
-    depsList.append(el("div", { style: "padding:.6rem .8rem;color:#888;font-size:.9rem" }, "Нет зависимостей"));
-  } else {
-    depends.forEach(d => {
-      const row = el("div", {
-        style: "display:flex;justify-content:space-between;align-items:center;padding:.5rem .8rem;border-bottom:1px solid #f0f0f0;cursor:pointer;background:#fff",
-        title: "Открыть карточку",
-      });
-      const left = el("div", { style: "display:flex;gap:.6rem;align-items:center" });
-      left.append(el("span", { style: "color:#0B6B63;font-weight:500" }, `#${d.id}`));
-      left.append(el("span", {}, d.title || ""));
-      const st = el("span", { style: "font-size:.8rem;color:#666;text-transform:uppercase" }, d.status || "");
-      row.append(left, st);
-      row.addEventListener("click", () => openWorkItem(d.id));
-      row.addEventListener("mouseenter", () => row.style.background = "#f7f7f7");
-      row.addEventListener("mouseleave", () => row.style.background = "#fff");
-      depsList.append(row);
-    });
-  }
-  depsBlock.append(depsList);
-
-  // Простое добавление по ID (пока)
-  const addRow = el("div", { style: "display:flex;gap:.4rem;margin-top:.5rem" });
-  const addInput = el("input", {
+  // Зависимости
+  const depsRow = el("div", { style: "margin:.6rem 0" });
+  depsRow.append(el("label", { style: "display:block;font-weight:500;margin-bottom:.25rem" }, "Зависимости (ID через запятую)"));
+  const depsInput = el("input", {
     type: "text",
-    placeholder: "Добавить ID…",
-    style: "flex:1;padding:.4rem .5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit",
+    placeholder: "например: 12, 45, 78",
+    style: "width:100%;padding:.45rem .5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit",
+    value: (item.depends_on || []).join(", "),
   });
-  const addBtn = el("button", { class: "btn", type: "button", style: "padding:.35rem .7rem" }, "Добавить");
-  addRow.append(addInput, addBtn);
-  depsBlock.append(addRow);
-  card.append(depsBlock);
-
-  // Храним текущий список ID для сохранения
-  let currentDeps = (item.depends_on || []).slice();
-  addBtn.addEventListener("click", () => {
-    const raw = addInput.value.trim();
-    const ids = raw.split(/[,\s]+/).map(x => parseInt(x, 10)).filter(n => !isNaN(n) && n > 0);
-    if (ids.length) {
-      currentDeps = Array.from(new Set([...currentDeps, ...ids]));
-      addInput.value = "";
-      statusMsg.textContent = `Добавлено: ${ids.join(", ")}. Сохраните изменения.`;
-      statusMsg.style.color = "#0B6B63";
-    }
-  });
+  depsRow.append(depsInput);
+  const depsHint = el("div", { style: "font-size:.85rem;color:#666;margin-top:.25rem" }, 
+    item.depends_on?.length ? `Сейчас зависит от: ${item.depends_on.join(", ")}` : "Нет зависимостей");
+  depsRow.append(depsHint);
+  card.append(depsRow);
 
   if (item.source_type) {
     card.append(el("p", { style: "margin:.2rem 0 .8rem;color:#555" }, `Источник: ${item.source_type}${item.source_id ? " #" + item.source_id : ""}`));
@@ -484,6 +446,41 @@ function showWorkItemModal(item) {
   card.append(el("label", { style: "display:block;font-weight:500;margin:.8rem 0 .25rem" }, "Результат"));
   const result = el("textarea", { rows: "3", style: "width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit;resize:vertical" }, item.result || "");
   card.append(result);
+
+  // История изменений
+  const histBlock = el("div", { style: "margin:1rem 0 .6rem" });
+  histBlock.append(el("label", { style: "display:block;font-weight:500;margin-bottom:.35rem" }, "История изменений"));
+  const histList = el("div", { style: "border:1px solid #e0e0e0;border-radius:6px;max-height:220px;overflow:auto;background:#fafafa" });
+  histList.append(el("div", { style: "padding:.6rem .8rem;color:#888" }, "Загрузка…"));
+  histBlock.append(histList);
+  card.append(histBlock);
+
+  // загружаем историю асинхронно
+  fetch(`/api/work-items/${item.id}/events`)
+    .then(r => r.ok ? r.json() : [])
+    .then(events => {
+      histList.innerHTML = "";
+      if (!events.length) {
+        histList.append(el("div", { style: "padding:.6rem .8rem;color:#888" }, "Пока нет событий"));
+        return;
+      }
+      events.forEach(ev => {
+        const row = el("div", { style: "padding:.45rem .8rem;border-bottom:1px solid #f0f0f0;font-size:.9rem" });
+        const when = ev.created_at ? new Date(ev.created_at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+        const typeMap = { status_change: "Статус", result: "Результат", priority: "Приоритет", depends: "Зависимости" };
+        const type = typeMap[ev.event_type] || ev.event_type;
+        let text = type;
+        if (ev.old_value && ev.new_value) text += `: ${ev.old_value} → ${ev.new_value}`;
+        else if (ev.new_value) text += `: ${String(ev.new_value).slice(0, 120)}`;
+        row.append(el("span", { style: "color:#666;margin-right:.6rem" }, when));
+        row.append(el("span", {}, text));
+        histList.append(row);
+      });
+    })
+    .catch(() => {
+      histList.innerHTML = "";
+      histList.append(el("div", { style: "padding:.6rem .8rem;color:#c00" }, "Не удалось загрузить историю"));
+    });
 
   const buttons = el("div", { style: "display:flex;gap:.6rem;margin-top:1.2rem;justify-content:flex-end;flex-wrap:wrap" });
   const startBtn = el("button", { class: "btn", type: "button", style: "background:#0B6B63;color:#fff" }, "Начать 20 мин");
@@ -527,13 +524,18 @@ function showWorkItemModal(item) {
     saveBtn.disabled = true;
     statusMsg.textContent = "Сохраняю…";
     try {
+      const depsRaw = depsInput.value.trim();
+      const depends_on = depsRaw
+        ? depsRaw.split(/[,\s]+/).map(x => parseInt(x, 10)).filter(n => !isNaN(n) && n > 0)
+        : [];
+
       const payload = {
         status: statusSel.value,
         priority: prioSel.value,
         description: desc.value,
         notes: notes.value,
         result: result.value,
-        depends_on: currentDeps,
+        depends_on,
       };
       const r = await fetch(`/api/work-items/${item.id}`, {
         method: "PATCH",
