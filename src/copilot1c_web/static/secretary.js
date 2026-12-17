@@ -297,19 +297,6 @@ function initSecretary() {
 initSecretary();
 
 
-async function loadQueue(mode = "plan") {
-  const box = $("sec-queue");
-  if (!box) return;
-  box.innerHTML = `<li class="hint">Загрузка…</li>`;
-  try {
-    const r = await fetch(`/api/work-items/queue?mode=${mode}&limit=${mode === "focus" ? 2 : 8}`, { cache: "no-store" });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
-    box.replaceChildren();
-    if (!data.items || !data.items.length) {
-      box.append(el("li", { class: "hint" }, "Очередь пуста"));
-      return;
-    }
 // ---------- очередь WorkItem с карточкой ----------
 
 async function loadQueue(mode = "plan") {
