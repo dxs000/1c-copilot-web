@@ -373,6 +373,24 @@ function showWorkItemModal(item) {
     card.append(el("p", { style: "margin:.2rem 0 .8rem;color:#555" }, `Источник: ${item.source_type}${item.source_id ? " #" + item.source_id : ""}`));
   }
 
+  // Родительская задача
+  if (item.parent) {
+    const p = item.parent;
+    const parentRow = el("div", { style: "margin:.4rem 0 .8rem;display:flex;align-items:center;gap:.5rem" });
+    parentRow.append(el("span", { style: "color:#555" }, "Родитель:"));
+    const link = el("a", { href: "#", style: "color:#0B6B63;font-weight:500;text-decoration:underline;cursor:pointer" },
+      `#${p.id} ${p.title || ""}` + (p.kind ? ` (${p.kind})` : ""));
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      openTask(p.id);
+    });
+    parentRow.append(link);
+    if (p.status) parentRow.append(el("span", { class: "hint" }, ` · ${p.status}`));
+    card.append(parentRow);
+  } else if (item.parent_task_id) {
+    card.append(el("p", { style: "margin:.2rem 0 .8rem;color:#888" }, `Родительская задача #${item.parent_task_id} (не найдена)`));
+  }
+
   // Описание (редактируемое)
   card.append(el("label", { style: "display:block;font-weight:500;margin:.6rem 0 .25rem" }, "Описание / инструкция"));
   const desc = el("textarea", { rows: "4", style: "width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-family:inherit;resize:vertical" }, item.description || "");
@@ -434,6 +452,48 @@ function showWorkItemModal(item) {
       saveBtn.disabled = false;
     }
   });
+
+  modal.replaceChildren(card);
+}
+
+
+async function openTask(id) {
+  try {
+    const r = await fetch(`/api/tasks/${id}`, { cache: "no-store" });
+    const task = await r.json();
+    if (!r.ok) throw new Error(task.detail || `HTTP ${r.status}`);
+    showTaskModal(task);
+  } catch (e) {
+    alert(`Не удалось открыть задачу #${id}: ${e.message}`);
+  }
+}
+
+function showTaskModal(task) {
+  let modal = $("task-modal");
+  if (!modal) {
+    modal = el("div", { id: "task-modal", class: "modal", style: "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1100" });
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
+    document.body.append(modal);
+  }
+
+  const card = el("div", { class: "card", style: "max-width:640px;width:92%;max-height:86vh;overflow:auto;background:#fff;padding:1.4rem 1.6rem;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.2)" });
+
+  const kindLabel = task.kind === "subtask" ? "Подзадача" : "Задача";
+  card.append(el("h2", { style: "margin:0 0 1rem;font-size:1.35rem" }, `#${task.id} ${task.title || ""}`));
+  card.append(el("p", { style: "margin:.2rem 0 .6rem;color:#555" }, `${kindLabel} · статус: ${task.status || "—"}`));
+
+  if (task.description) {
+    card.append(el("label", { style: "display:block;font-weight:500;margin:.6rem 0 .25rem" }, "Описание"));
+    card.append(el("div", { style: "white-space:pre-wrap;padding:.5rem;background:#f8f8f8;border-radius:4px;margin-bottom:.8rem" }, task.description));
+  }
+  if (task.result) {
+    card.append(el("label", { style: "display:block;font-weight:500;margin:.6rem 0 .25rem" }, "Результат"));
+    card.append(el("div", { style: "white-space:pre-wrap;padding:.5rem;background:#f8f8f8;border-radius:4px;margin-bottom:.8rem" }, task.result));
+  }
+
+  const close = el("button", { class: "btn", style: "margin-top:1rem" }, "Закрыть");
+  close.addEventListener("click", () => modal.remove());
+  card.append(close);
 
   modal.replaceChildren(card);
 }
