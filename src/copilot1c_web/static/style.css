@@ -288,6 +288,10 @@ body.drawer-open { overflow: hidden; }
 .issue-error { margin: 0; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-height: 8em; overflow-y: auto; }
 .issue-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.proposal-card { margin-top: 12px; }
+.proposal-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 14px; }
+.proposal-card dt { color: var(--muted); }
+.proposal-card dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .issue-card-note { font-size: 13px; color: var(--muted); }
 .issue-why { font-size: 13px; color: var(--muted); }
 .issue-why summary { cursor: pointer; color: var(--accent); width: fit-content; }

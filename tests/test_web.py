@@ -467,3 +467,15 @@ def test_books_page_and_proxy(monkeypatch, tmp_path):
     c.get("/api/secretary/books/5", params={"person": "Иван"})
     assert calls == [("GET", "/secretary/books", {"params": {"person": "Иван"}}),
                      ("GET", "/secretary/books/5", {"params": {"person": "Иван"}})]
+
+
+def test_agent_proposals_proxy_and_card(monkeypatch, tmp_path):
+    c = _client(monkeypatch, tmp_path)
+    calls = _core_request(monkeypatch, 200, {"id": 5, "status": "done", "result": "Создан проект #1"})
+    assert c.post("/api/proposals/5/confirm", json={"actor": "Иванов И."}).json()["result"] == "Создан проект #1"
+    assert calls[-1]["url"].endswith("/proposals/5/confirm") and calls[-1]["json"] == {"actor": "Иванов И."}
+    c.post("/api/proposals/5/reject", json={})
+    assert calls[-1]["url"].endswith("/proposals/5/reject")
+    c.get("/api/proposals")
+    assert calls[-1]["method"] == "GET" and calls[-1]["url"].endswith("/proposals")
+    assert "proposalCard" in c.get("/static/app.js").text

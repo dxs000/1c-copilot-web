@@ -496,6 +496,23 @@ def secretary_book(book_id: int, person: str = "") -> dict:
     return _core_call("GET", f"/secretary/books/{book_id}", params={"person": person})
 
 
+# ---------- предложения агента: изменение выполняет ядро после решения аналитика ----------
+
+@app.get("/api/proposals")
+def proposals() -> dict:
+    return _core_call("GET", "/proposals")
+
+
+@app.post("/api/proposals/{proposal_id}/confirm")
+def proposal_confirm(proposal_id: int, body: Annotated[dict, Body()]) -> dict:
+    return _core_call("POST", f"/proposals/{proposal_id}/confirm", json=body)
+
+
+@app.post("/api/proposals/{proposal_id}/reject")
+def proposal_reject(proposal_id: int, body: Annotated[dict, Body()]) -> dict:
+    return _core_call("POST", f"/proposals/{proposal_id}/reject", json=body)
+
+
 @app.get("/api/work-items/queue")
 def work_items_queue(mode: str = "plan", limit: int = 10) -> dict:
     return _core_call("GET", "/work-items/queue", params={"mode": mode, "limit": limit})

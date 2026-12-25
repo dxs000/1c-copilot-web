@@ -207,7 +207,8 @@ function renderAnswer(holder, question, data, files = []) {
   if (data.tools?.length) meta.push(`доп. поиск: ${data.tools.length}`);
   if (data.attachments?.length) meta.push(`приложено: ${data.attachments.length}`);
   if (data.web_sources?.length) meta.push(`интернет: ${data.web_sources.length}`);
-  holder.append(el("div", { class: "msg-meta" }, meta.join(" · ")), renderMarkdown(data.answer || "Пустой ответ."));
+  holder.append(el("div", { class: "msg-meta" }, meta.join(" · ")), renderMarkdown(data.answer || "Пустой ответ."),
+    ...(data.proposals || []).map(proposalCard));
   const skipped = (data.attachments || []).filter((a) => a.note);
   if (skipped.length) {
     holder.append(el("details", { class: "issue-why" }, el("summary", {}, "Что из приложенного учтено не полностью"),
@@ -288,6 +289,48 @@ function renderAnswer(holder, question, data, files = []) {
     });
     fb.insertBefore(offer, fb.lastChild);
   }
+}
+
+// ---------- предложение агента: без «Подтвердить» ничего не меняется ----------
+
+function proposalCard(p) {
+  const note = el("span", { class: "issue-card-note", "aria-live": "polite" });
+  const decide = async (what) => {
+    buttons.forEach((b) => { b.disabled = true; });
+    note.textContent = "выполняю…";
+    try {
+      const r = await fetch(`/api/proposals/${p.id}/${what}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ actor: analyst() || "" }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `HTTP ${r.status}`);
+      buttons.forEach((b) => b.remove());
+      note.textContent = what === "confirm" ? `Готово. ${d.result}` : "Отклонено, ничего не изменено";
+    } catch (e) {
+      note.textContent = `Не выполнено: ${e.message}`;
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  };
+  const buttons = [
+    el("button", { type: "button", class: "btn small primary", onclick: () => decide("confirm") }, "Подтвердить"),
+    el("button", { type: "button", class: "btn small", onclick: () => decide("reject") }, "Отклонить"),
+  ];
+  return el("section", { class: "issue-card proposal-card", "aria-label": "Предложение агента" },
+    el("div", { class: "issue-card-head" }, el("strong", {}, `Агент предлагает: ${p.title}`),
+      p.note ? el("span", { class: "mat-sub" }, p.note) : null),
+    el("dl", {}, ...p.details.flatMap((d) => [el("dt", {}, d.label), el("dd", {}, d.value)])),
+    el("div", { class: "issue-card-actions" }, ...buttons, note));
+}
+
+async function loadProposals() {
+  // не решённые в прошлый раз: страницу могли закрыть до подтверждения
+  try {
+    const r = await fetch("/api/proposals", { cache: "no-store" });
+    const items = r.ok ? (await r.json()).proposals || [] : [];
+    if (items.length && !$("messages").querySelector(".msg-user")) {
+      $("messages").append(el("div", { class: "msg-bot" }, el("p", {}, "Ждут вашего решения:"), ...items.map(proposalCard)));
+    }
+  } catch (e) { /* ядро недоступно — об этом говорит метка в шапке */ }
 }
 
 // ---------- эксперт через оператора: пакет для Claude ----------
@@ -835,6 +878,7 @@ function initChat() {
   if (!form) return;
   const q = $("q");
   const send = $("send");
+  loadProposals();
   $("sp-close").addEventListener("click", closeSource);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("source-panel").hidden) closeSource(); });
 
