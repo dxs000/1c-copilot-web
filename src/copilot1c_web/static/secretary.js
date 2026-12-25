@@ -536,6 +536,8 @@ function showWorkItemModal(item) {
         notes: notes.value,
         result: result.value,
         depends_on,
+        version: item.version,  // правку поверх чужих изменений ядро отклонит (409)
+        actor: SEC.person,
       };
       const r = await fetch(`/api/work-items/${item.id}`, {
         method: "PATCH",
@@ -547,7 +549,7 @@ function showWorkItemModal(item) {
       if (!r.ok) {
         let msg = data.detail;
         if (Array.isArray(msg)) msg = msg.map(x => x.msg || JSON.stringify(x)).join("; ");
-        else if (typeof msg === "object") msg = JSON.stringify(msg);
+        else if (msg && typeof msg === "object") msg = msg.message || JSON.stringify(msg);
         throw new Error(msg || `HTTP ${r.status}`);
       }
       statusMsg.textContent = "Сохранено";
